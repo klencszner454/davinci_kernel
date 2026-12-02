@@ -1,0 +1,66 @@
+name: Manual Nebula Kernel Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      rom:
+        description: 'Cél ROM (port romok / custom romok)'
+        required: true
+        default: 'lineageos'
+        type: choice
+        options:
+          - lineageos
+          - hyperos
+          - oneui
+          - coloros
+          - oxygenos
+          - pixelos
+          - derpfest
+          - crdroid
+          - evolutionx
+      device:
+        description: 'Készülék kódneve'
+        required: true
+        default: 'davinci'
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Repó letöltése
+        uses: actions/checkout@v4
+
+      - name: Fordítói csomagok telepítése
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3 cpio
+
+      - name: Kernel fordítása (build.sh)
+        run: |
+          chmod +x build.sh
+          SELECTED_ROM="${{ github.event.inputs.rom }}"
+          
+          # A build.sh csak a 4 beépített OSS kernel-forrást ismeri (lineageos, pixelos, derpfest, crdroid).
+          # A portokhoz (HyperOS, One UI, ColorOS, OxygenOS) és Evolution X-hez a LineageOS OSS alapot használja:
+          case "$SELECTED_ROM" in
+            hyperos|oneui|coloros|oxygenos|evolutionx)
+              KERNEL_BASE="lineageos"
+              ;;
+            *)
+              KERNEL_BASE="$SELECTED_ROM"
+              ;;
+          esac
+
+          ./build.sh "$KERNEL_BASE" "${{ github.event.inputs.device }}"
+
+      - name: Kész fájlok feltöltése (Artifacts)
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: Nebula-Kernel-${{ github.event.inputs.rom }}-${{ github.event.inputs.device }}
+          path: |
+            out/arch/arm64/boot/Image*
+            out/arch/arm64/boot/dtbo.img
+            *.zip
+          if-no-files-found: warn
